@@ -42,15 +42,22 @@ class BoundClamp(BoundModule):
         flat_lower, _, flat_upper = regimes(c, self.module.min, self.module.max)
 
         if self.module.min is not None and self.module.max is not None:
+            # min/max are broadcast to c's shape so that indexing them with the same boolean
+            # masks used on c and L_elements is valid, whether min/max are floats or tensors.
+            min_ = torch.broadcast_to(torch.as_tensor(self.module.min, dtype=c.dtype, device=c.device), c.shape)
+            max_ = torch.broadcast_to(torch.as_tensor(self.module.max, dtype=c.dtype, device=c.device), c.shape)
+
             # The masks are indexed before dividing, as the denominators vanish elsewhere. They
             # overlap only where min and max coincide, which is excluded to avoid a 0/0 there.
-            span = self.module.max - self.module.min
+            span = max_ - min_
             only_lower, only_upper = flat_lower & ~flat_upper, flat_upper & ~flat_lower
 
             if only_lower.any():
-                L_elements[only_lower] = span / (self.module.max - c[only_lower])
+                L_elements[only_lower] = span[only_lower] / (max_[only_lower] - c[only_lower])
 
             if only_upper.any():
-                L_elements[only_upper] = span / (c[only_upper] - self.module.min)
+                L_elements[only_upper] = span[only_upper] / (c[only_upper] - min_[only_upper])
+
+        assert (L_elements > 0).all(), "L_elements must be positive; check that module.min <= module.max"
 
         return elementwise_max(L_elements)
