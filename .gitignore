@@ -1,0 +1,38 @@
+# Byte-compiled / optimized / DLL files
+**/__pycache__/
+*.py[cod]
+*.so
+
+# IDEs and editors
+.vscode/
+.idea/
+
+# Jupyter Notebook checkpoints
+.ipynb_checkpoints/
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+
+# Virtual environments
+.env/
+.venv/
+venv/
+
+# LaTeX build artifacts
+**/latex_build/
+
+# minted cache files
+*.data.minted
+_minted/
+
+# Build output directory (if you ever use one)
+_build/
+
+# Other
+.vscode/
+.claude/
+CLAUDE.md
+*.synctex.gz
+.git_backup/

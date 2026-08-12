@@ -1,0 +1,29 @@
+[project]
+name = "pointwise_lipschitz"
+version = "0.1.0"
+description = "Point-wise local Lipschitz constants for PyTorch modules"
+readme = "README.md"
+requires-python = ">=3.9"
+authors = [
+    {name = "Steven Adams"}
+]
+dependencies = [
+    "torch",
+    "numpy",
+    "bound_propagation>=0.4.6",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+examples = ["matplotlib"]
+
+[project.urls]
+Homepage = "https://github.com/sjladams/pointwise_lipschitz"
+"Bug Tracker" = "https://github.com/sjladams/pointwise_lipschitz/issues"
+
+[build-system]
+requires = ["uv_build>=0.11.4,<0.12"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

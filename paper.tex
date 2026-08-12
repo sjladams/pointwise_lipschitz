@@ -1,0 +1,760 @@
+\documentclass[11pt,a4paper]{article}
+
+% Margins & Layout ========================================
+\addtolength{\voffset}{0cm} 
+\addtolength{\textheight}{0cm} 
+\addtolength{\hoffset}{-2cm}
+\addtolength{\textwidth}{4cm}
+\setlength{\parskip}{1mm}
+\linespread{1.2}
+
+
+% Packages: this article ===========================================
+% \usepackage{cite}
+\usepackage[square,numbers]{natbib}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{multirow} 
+\usepackage{bbm}
+\usepackage{tikz-cd}
+\usepackage[ruled,linesnumbered, noend]{algorithm2e}
+\usepackage[font=small,labelfont=rm]{subcaption}
+\usepackage[font=small,margin=10pt]{caption}
+\usepackage{amsmath,amssymb,amsfonts}
+\input{math_commands}
+
+\usepackage{parskip}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage[capitalise]{cleveref}
+
+
+%==================================================================
+
+\begin{document}
+
+\section{Introduction}
+\label{sec:introduction}
+
+A Lipschitz constant of a map $f$ bounds the amplification of any input perturbation, and it is
+the quantity behind guarantees that must hold uniformly over an input domain, such as robustness
+certificates for a trained network or bounds on the reachable set of a system with a learned
+component. Uniformity is also what makes such a constant pessimistic: it has to accommodate the
+steepest behavior of $f$ anywhere, while an application typically perturbs one nominal input.
+
+This paper develops the quantity that matches that situation. Given a reference point $\vc$, we
+call $\alpha$ a point-wise Lipschitz constant of $f$ at $\vc$ if
+$\|f(\vx)-f(\vc)\| \leq \alpha\|\vx-\vc\|$ for every $\vx$. Only the second argument is pinned;
+the first still ranges over the whole domain, so the resulting bound is no less global in $\vx$
+than an ordinary Lipschitz bound, while being tailored to $\vc$.
+
+The two notions can differ substantially. The least Lipschitz constant of the logistic sigmoid is
+$\tfrac14$ and is attained at the origin, whereas its point-wise constant at $c$ is bounded by
+$1/|c|$ and therefore vanishes as $|c|$ grows, as \Cref{rem:sigmoid-decay} shows. A composition of
+such maps compounds the difference across its constituents.
+
+Our approach is compositional throughout. \Cref{sec:calculus} assembles a point-wise constant of a
+compound map from constants for its parts, reducing the problem to the primitives that appear in
+practice: affine maps, whose constants are available in closed form, and elementwise maps, which
+reduce further to a family of scalar problems. \Cref{sec:scalar} treats those scalar problems. For
+convex or concave functions the point-wise constant coincides with the ordinary one and is read
+off from the asymptotic slopes; for differentiable functions it is attained either at the
+reference point itself or at a point where the graph is tangent to a chord drawn from the
+reference point, and locating such a point requires numerical work. That numerical work must be sound, since a value below the true constant
+is not a valid bound, and we give a bisection scheme whose output is an upper bound after any
+finite number of steps. \Cref{sec:activations} carries out the construction for the sigmoid, the
+hyperbolic tangent, the sine, and the cosine.
+
+\subsection{Notation}
+\label{sec:notation}
+For a vector $\vx\in\realNum^d$, we denote by $\evx{i}$ its $i$-th element. We write $\|\cdot\|$
+for the Euclidean norm and, for a matrix $\mA$, $\|\mA\|$ for the induced spectral norm. Given a
+scalar function $\sigma:\realNum\to\realNum$, the associated \emph{elementwise} map
+$\realNum^d\to\realNum^d$ acts as $\elem{\sigma(\vx)}{i} = \sigma(\evx{i})$ for each $i$; we
+denote it by $\sigma$ as well, letting the argument disambiguate the two. We denote function
+composition by $\circ$, so that $(g\circ f)(\vx) = g(f(\vx))$, and for $f = f_K\circ\dots\circ f_0$
+we denote the partial composition $f_{:i} \coloneqq f_i\circ\dots\circ f_0$.
+
+\section{A Calculus for Point-Wise Lipschitz Constants}
+\label{sec:calculus}
+
+We are interested in quantifying how much a map $f$ can amplify the displacement of a point $\vx$
+from a fixed reference point $\vc$. The following notion makes this precise.
+
+\begin{definition}[Point-wise Lipschitz constant]
+    \label{def:pointwise-constant}
+    Let $f:\realNum^n\to\realNum^m$ and let $\vc\in\realNum^n$. We call
+    $\lipschitz_{f\mid\vc}\in\realNum_{\geq 0}$ a point-wise Lipschitz constant of $f$ at $\vc$ if
+    \begin{equation}
+        \label{eq:constant-inequality}
+        \|f(\vx) - f(\vc)\| \leq \lipschitz_{f\mid\vc}\, \|\vx - \vc\|
+        \qquad \forall \vx\in\realNum^n.
+    \end{equation}
+\end{definition}
+
+What separates \Cref{def:pointwise-constant} from an ordinary Lipschitz constant of $f$ is that the
+second argument is pinned at $\vc$ rather than ranging freely. Requiring
+\eqref{eq:constant-inequality} at a single $\vc$ is therefore weaker than requiring it at every
+pair of points, so any Lipschitz constant of $f$ is also a point-wise Lipschitz constant of $f$ at
+every $\vc$. We write
+\begin{equation}
+    \label{eq:lipschitz-constant}
+    \lipschitz_f \coloneqq \sup_{\vx\neq\vy} \frac{\|f(\vx)-f(\vy)\|}{\|\vx-\vy\|}
+\end{equation}
+for the least Lipschitz constant of $f$, a quantity in $[0,\infty]$ that is finite precisely when
+$f$ is Lipschitz. The point of \Cref{def:pointwise-constant} is that
+$\lipschitz_{f\mid\vc}$ can be far smaller than $\lipschitz_f$; establishing when, and by how
+much, occupies the rest of the paper.
+
+
+\subsection{Sequential and Parallel Composition}
+\label{sec:composition}
+The following results assemble a point-wise Lipschitz constant of a compound map from constants
+for its constituents, first for maps applied in sequence and then for maps merged by addition.
+
+\begin{proposition}[Composition]
+    \label{prop:composition}
+    Let $f = f_K\circ\dots\circ f_0$ and let $\vc_0\in\realNum^n$. Define
+    $\vc_i = f_{i-1}(\vc_{i-1})$ for each $i\in\{1,\dots,K\}$, and let $\lipschitz_{f_i\mid\vc_i}$ be a
+    point-wise Lipschitz constant of $f_i$ at $\vc_i$ for each $i\in\{0,\dots,K\}$. Then
+    $\prod_{i=0}^{K} \lipschitz_{f_i\mid\vc_i}$ is a point-wise Lipschitz constant of $f$ at $\vc_0$.
+\end{proposition}
+
+\begin{proof}
+    Fix $\vx\in\realNum^n$ and let $f_{:-1}$ denote the identity, so that $\vc_i = f_{:i-1}(\vc_0)$
+    for each $i\in\{0,\dots,K\}$. Applying \eqref{eq:constant-inequality} to $f_i$ at $\vc_i$ at the
+    point $f_{:i-1}(\vx)$ therefore yields
+    \[
+        \|f_{:i}(\vx) - f_{:i}(\vc_0)\| \leq \lipschitz_{f_i\mid\vc_i}\,\|f_{:i-1}(\vx) - f_{:i-1}(\vc_0)\|,
+    \]
+    and chaining these inequalities for $i = K,\dots,0$ gives
+    $\|f(\vx) - f(\vc_0)\| \leq \big(\prod_{i=0}^{K}\lipschitz_{f_i\mid\vc_i}\big)\|\vx - \vc_0\|$.
+\end{proof}
+
+\begin{lemma}[Sum of two maps]
+    \label{lem:sum}
+    Let $g_1,g_2:\realNum^n\to\realNum^m$ and let $\vc\in\realNum^n$. If
+    $\lipschitz_{g_1\mid\vc},\lipschitz_{g_2\mid\vc}$ are point-wise Lipschitz constants of $g_1,g_2$ respectively at
+    $\vc$, then $\lipschitz_{g_1\mid\vc}+\lipschitz_{g_2\mid\vc}$ is a point-wise Lipschitz constant of $g_1+g_2$ at
+    $\vc$.
+\end{lemma}
+
+\begin{proof}
+    Fix $\vx\in\realNum^n$. By the triangle inequality,
+    \[
+        \|(g_1+g_2)(\vx) - (g_1+g_2)(\vc)\|
+        \leq \|g_1(\vx)-g_1(\vc)\| + \|g_2(\vx)-g_2(\vc)\|
+        \leq (\lipschitz_{g_1\mid\vc}+\lipschitz_{g_2\mid\vc})\|\vx-\vc\|,
+    \]
+    where the second inequality applies \eqref{eq:constant-inequality} to $g_1$ and $g_2$ in turn.
+\end{proof}
+
+
+\subsection{Affine Maps}
+\label{sec:affine}
+For affine maps the point-wise constant is available in closed form, and coincides with the
+ordinary Lipschitz constant.
+
+\begin{lemma}[Affine maps]
+    \label{lem:affine}
+    Let $f(\vx) = \mA\vx+\vb$ with $\mA\in\realNum^{m\times n}$ and $\vb\in\realNum^m$. Then, for
+    every $\vc\in\realNum^n$, the least point-wise Lipschitz constant of $f$ at $\vc$ is
+    $\lipschitz_{f\mid\vc} = \|\mA\|$.
+\end{lemma}
+
+\begin{proof}
+    By \eqref{eq:constant-inequality}, $\lipschitz$ is a point-wise Lipschitz constant of $f$ at
+    $\vc$ if and only if it dominates $\|f(\vx)-f(\vc)\|/\|\vx-\vc\|$ for every $\vx\neq\vc$. As
+    $f(\vx)-f(\vc) = \mA(\vx-\vc)$, substituting $\vv = \vx-\vc$ gives
+    \[
+        \sup_{\vx\neq\vc} \frac{\|f(\vx)-f(\vc)\|}{\|\vx-\vc\|}
+        = \sup_{\vv\neq\vzero} \frac{\|\mA\vv\|}{\|\vv\|}
+        = \|\mA\| ,
+    \]
+    the last equality by definition of the spectral norm.
+\end{proof}
+
+The supremum in the proof is over the same set of directions $\vv$ for every $\vc$, which is why
+pinning the second argument at $\vc$ yields no improvement here.
+
+\begin{corollary}[Addition]
+    \label{cor:addition}
+    For $f(\vx_1,\vx_2) = \vx_1+\vx_2$ with $\vx_1,\vx_2\in\realNum^n$, viewed as a map
+    $\realNum^{2n}\to\realNum^n$ of $\vx=(\vx_1,\vx_2)$, $\lipschitz_{f\mid\vc}=\sqrt2$ for every
+    $\vc\in\realNum^{2n}$.
+\end{corollary}
+
+\begin{proof}
+    Here $f(\vx) = \mA\vx$ with $\mA = (\mI_n\ \ \mI_n)\in\realNum^{n\times2n}$, so
+    $\mA\mA^\top = 2\mI_n$ and $\|\mA\| = \sqrt2$. \Cref{lem:affine} gives the claim.
+\end{proof}
+
+\Cref{cor:addition} and \Cref{lem:sum} both concern addition, and which of the two applies depends
+on where the two summands come from. \Cref{cor:addition} treats addition as a node of a
+computation graph whose two inputs are separate coordinates of the argument, and it is the
+statement to combine with \Cref{prop:composition}. \Cref{lem:sum} treats two maps evaluated at a
+common input, as in a residual connection, where the displacement $\vx-\vc$ is shared by both
+branches rather than split between them.
+
+
+\subsection{Elementwise Maps}
+\label{sec:elementwise}
+Elementwise maps reduce to a family of scalar problems, one per element.
+
+\begin{lemma}[Elementwise maps]
+    \label{lem:elementwise}
+    Let $\sigma:\realNum^n\to\realNum^n$ be elementwise and let $\vc\in\realNum^n$. For each
+    $i\in\{1,\dots,n\}$, let $\lipschitz_{\sigma\mid\evc{i}}$ be a point-wise Lipschitz constant of $\sigma$ at
+    $\evc{i}$. Then $\max_{i} \lipschitz_{\sigma\mid\evc{i}}$ is a point-wise Lipschitz constant of $\sigma$ at $\vc$.
+\end{lemma}
+
+\begin{proof}
+    Fix $\vx\in\realNum^n$. For each $i$,
+    \eqref{eq:constant-inequality} applied to $\sigma$ at $\evc{i}$ gives
+    $|\sigma(\evx{i}) - \sigma(\evc{i})| \leq \lipschitz_{\sigma\mid\evc{i}}\,|\evx{i} - \evc{i}|$. Summing the squares,
+    \[
+        \|\sigma(\vx) - \sigma(\vc)\|^2
+        = \sum_{i=1}^{n} |\sigma(\evx{i}) - \sigma(\evc{i})|^2
+        \leq \sum_{i=1}^{n} \lipschitz_{\sigma\mid\evc{i}}^2\,|\evx{i} - \evc{i}|^2
+        \leq \Big(\max_{i} \lipschitz_{\sigma\mid\evc{i}}\Big)^2 \|\vx - \vc\|^2 ,
+    \]
+    and taking square roots gives \eqref{eq:constant-inequality}.
+\end{proof}
+
+What remains, and what the next two sections supply, are point-wise Lipschitz constants for the
+scalar functions themselves.
+
+
+\section{Point-Wise Constants of Scalar Functions}
+\label{sec:scalar}
+
+Fix a scalar function $\sigma:\realNum\to\realNum$ and a point $c\in\realNum$, and write
+\begin{equation}
+    \label{eq:quotient}
+    q(x) \coloneqq \frac{\sigma(x)-\sigma(c)}{x-c},
+    \qquad x\in\realNum\setminus\{c\}.
+\end{equation}
+For $x\neq c$, dividing the instance of \eqref{eq:constant-inequality} at $x$ by $|x-c|>0$ shows it
+to be equivalent to $|q(x)|\leq\lipschitz$, and the instance at $x=c$ holds for every
+$\lipschitz\geq0$. Thus $\lipschitz$ is a point-wise Lipschitz constant of $\sigma$ at $c$ exactly
+when it dominates $|q|$ on $\realNum\setminus\{c\}$, which makes the supremum
+\begin{equation}
+    \label{eq:scalar-constant}
+    \lipschitz_{\sigma\mid c} = \sup_{x\in\realNum\setminus\{c\}} |q(x)| ,
+\end{equation}
+taken in $[0,\infty]$, the natural object of study. If it is finite, it dominates $|q|$ and is
+therefore itself such a constant, while every other one dominates $|q|$ and hence also the
+supremum; it is in that case the least point-wise Lipschitz constant of $\sigma$ at $c$, which
+justifies the notation. If it is infinite, no value dominates $|q|$ and $\sigma$ admits no
+point-wise Lipschitz constant at $c$.
+
+The remainder of this section evaluates \eqref{eq:scalar-constant}, first for convex or concave
+$\sigma$ and then for differentiable $\sigma$.
+
+
+\subsection{Convex and Concave Scalar Functions}
+\label{sec:convex}
+Convexity forces $q$ to be monotone, which pins the point-wise constant to the ordinary Lipschitz
+constant. The argument requires no differentiability, which is what brings $\relu$ and the
+absolute value within reach.
+
+\begin{lemma}[Convex and concave functions]
+    \label{lem:convex}
+    Let $\sigma:\realNum\to\realNum$ be convex or concave. Then
+    \begin{equation}
+        \label{eq:convex-constant}
+        \lipschitz_{\sigma\mid c} = \lipschitz_\sigma
+        \qquad \text{for every } c\in\realNum ,
+    \end{equation}
+    as an identity in $[0,\infty]$. In particular, if $\sigma$ admits a point-wise Lipschitz
+    constant at a single $c\in\realNum$, then $\sigma$ is Lipschitz and admits one at every
+    $c\in\realNum$.
+\end{lemma}
+
+The proof runs in two steps. The three-slope inequality of convex analysis makes $q$ monotone, so
+$q$ has limits at $\pm\infty$ and its supremum is controlled by those two limits; a second
+application of the same inequality then squeezes an arbitrary difference quotient of $\sigma$,
+formed at two points neither of which is $c$, between those same limits, which is what upgrades
+the point-wise bound to a global one.
+
+\begin{proof}
+    Assume $\sigma$ is convex; the concave case follows by applying the result to $-\sigma$, which
+    negates every difference quotient and leaves their absolute values unchanged. Write
+    $s(a,b) \coloneqq (\sigma(b)-\sigma(a))/(b-a)$ for $a\neq b$, so that $q(x) = s(c,x)$ and
+    $s(a,b) = s(b,a)$. In this notation $\lipschitz_\sigma = \sup_{a\neq b}|s(a,b)|$ by
+    \eqref{eq:lipschitz-constant}, a supremum over a superset of the pairs entering
+    \eqref{eq:scalar-constant}, so $\lipschitz_{\sigma\mid c}\leq\lipschitz_\sigma$. For the reverse
+    inequality it suffices, by the symmetry of $s$, to prove
+    $|s(u,v)|\leq\lipschitz_{\sigma\mid c}$ for all $u<v$, and we may assume
+    $\lipschitz_{\sigma\mid c}<\infty$, since the claim is trivial otherwise.
+
+    Convexity gives the three-slope inequality
+    \[
+        s(a,b) \leq s(a,d) \leq s(b,d)
+        \qquad \text{for } a<b<d .
+    \]
+    Its two halves state that $s$ is nondecreasing in its second argument when its first lies below
+    both values, and in its first argument when its second lies above both. Combined with the
+    symmetry of $s$, they give $s(c,x_1)\leq s(c,x_2)$ for all $x_1<x_2$ in
+    $\realNum\setminus\{c\}$: directly when $c<x_1$, after exchanging the arguments when $x_2<c$,
+    and by chaining $s(x_1,c)\leq s(x_1,x_2)\leq s(c,x_2)$ when $x_1<c<x_2$. Hence
+    $q = s(c,\cdot)$ is nondecreasing on $\realNum\setminus\{c\}$ and converges as $x\to+\infty$ to
+    $s_+ \coloneqq \sup_{x\neq c} q(x)$ and as $x\to-\infty$ to $s_- \coloneqq \inf_{x\neq c} q(x)$.
+    Both limits are finite and satisfy $|s_-|,|s_+|\leq\lipschitz_{\sigma\mid c}$ by
+    \eqref{eq:scalar-constant}.
+
+    Fix $u<v$. For $w>\max\{c,u\}$, the identity
+    $\sigma(w)-\sigma(c) = (\sigma(u)-\sigma(c)) + (\sigma(w)-\sigma(u))$ reads
+    \[
+        s(u,w) = s(c,w)\,\frac{w-c}{w-u} - s(c,u)\,\frac{u-c}{w-u} .
+    \]
+    Here $c$ and $u$ are fixed, so as $w\to+\infty$ the first factor tends to $1$ and the second
+    term tends to $0$, whence $s(u,w)\to s_+$. Since $s(u,\cdot)$ is nondecreasing and $v<w$ for
+    all large $w$, this gives $s(u,v)\leq s_+$. Letting $t\to-\infty$ in the analogous expansion of
+    $s(t,v)$ for $t<\min\{c,v\}$ gives $s(t,v)\to s_-$, and $s(\cdot,v)$ is nondecreasing, which
+    yields $s(u,v)\geq s_-$.
+    Hence $|s(u,v)|\leq\max\{|s_-|,|s_+|\}\leq\lipschitz_{\sigma\mid c}$, so
+    $\lipschitz_\sigma\leq\lipschitz_{\sigma\mid c}$ and \eqref{eq:convex-constant} follows.
+\end{proof}
+
+The proof yields a closed form along the way. As $q$ is nondecreasing with values in $[s_-,s_+]$,
+\begin{equation}
+    \label{eq:convex-asymptotic-slopes}
+    \lipschitz_{\sigma\mid c} = \max\{|s_-|,|s_+|\},
+    \qquad
+    s_\pm = \lim_{x\to\pm\infty} \frac{\sigma(x)}{x} ,
+\end{equation}
+where the two limits are the asymptotic slopes of $\sigma$ and do not involve $c$. For convex or
+concave $\sigma$, pinning one argument at $c$ therefore yields no improvement over the ordinary
+Lipschitz constant, and the point-wise constant need not be recomputed per point. Both $\relu$ and
+the absolute value have asymptotic slopes $0$ and $1$, respectively $-1$ and $1$, so
+\eqref{eq:convex-asymptotic-slopes} gives $\lipschitz_{\sigma\mid c} = 1$ at every $c$ in both
+cases.
+
+
+\subsection{Differentiable Scalar Functions}
+\label{sec:differentiable}
+For differentiable $\sigma$ the following lemma reduces the maximization of $|q|$ to a set of
+candidate points, obtained from the first-order condition on $q$ together with the behavior of $q$
+at infinity.
+
+\begin{lemma}[Candidate points]
+    \label{lem:candidates}
+    Let $\sigma$ be continuously differentiable on $\realNum$ and extend $q$ to $x=c$ by
+    $q(c)\coloneqq\sigma'(c)$. Then
+    \begin{equation}
+        \label{eq:candidates}
+        \lipschitz_{\sigma\mid c}
+        = \max\Big\{ \sup_{x\in\sC} |q(x)| ,\; \limsup_{|x|\to\infty} |q(x)| \Big\} ,
+        \qquad
+        \sC = \{c\} \cup \sT ,
+    \end{equation}
+    \[
+        \sT = \big\{ x\in\realNum\setminus\{c\} \,:\, \sigma'(x)(x-c) = \sigma(x)-\sigma(c) \big\} .
+    \]
+    If $\sigma$ is bounded, the second term of \eqref{eq:candidates} vanishes.
+\end{lemma}
+
+\begin{proof}
+    Write $S = \lipschitz_{\sigma\mid c}$. Since $\sigma$ is differentiable at $c$, the extended
+    $q$ is continuous on $\realNum$, so $|q(c)| = \lim_{x\to c}|q(x)| \leq \sup_{x\neq c}|q(x)|$
+    and therefore $S = \sup_{x\in\realNum}|q(x)|$ by \eqref{eq:scalar-constant}. Both terms on the
+    right of \eqref{eq:candidates} are suprema or limits of values of $|q|$ and hence at most $S$,
+    which gives one inequality.
+
+    For the converse, choose $x_n\in\realNum$ with $|q(x_n)|\to S$. Suppose first that $(x_n)$
+    admits a bounded subsequence. A further subsequence then converges to some $x_*\in\realNum$,
+    and continuity gives $|q(x_*)| = S$, so in particular $S<\infty$. If $S=0$, then
+    $|q(c)| = 0 = S$ with $c\in\sC$. If $S>0$ and $x_*=c$, then again $x_*\in\sC$. In the
+    remaining case $S>0$ and $x_*\neq c$, so $q(x_*)\neq0$ and $|q|$ is differentiable at $x_*$
+    with $|q|'(x_*)=0$ if and only if $q'(x_*)=0$, while $x_*$ maximizes $|q|$, so $|q|'(x_*)=0$.
+    As
+    \[
+        q'(x) = \frac{\sigma'(x)(x-c) - (\sigma(x)-\sigma(c))}{(x-c)^2},
+        \qquad x\neq c,
+    \]
+    this places $x_*$ in $\sT$. In every case $S\leq\sup_{x\in\sC}|q(x)|$. Suppose instead that
+    $(x_n)$ admits no bounded subsequence. Then $|x_n|\to\infty$ and
+    $S\leq\limsup_{|x|\to\infty}|q(x)|$.
+
+    Finally, if $|\sigma|\leq M$ on $\realNum$, then $|q(x)|\leq 2M/|x-c|\to0$ as $|x|\to\infty$,
+    so the second term of \eqref{eq:candidates} vanishes.
+\end{proof}
+
+The set $\sT$ collects the points at which $\sigma$ is tangent to the line through $(c,\sigma(c))$
+of slope $q(x)$, the first-order condition for a locally extremal difference quotient.
+
+\Cref{lem:candidates} characterizes $\lipschitz_{\sigma\mid c}$ without computing it. The
+membership of $\sT$ is decided by the equation $\sigma'(x)(x-c) = \sigma(x)-\sigma(c)$, whose
+solutions move with $c$ and, for the activations of interest, admit no expression in elementary
+functions. Evaluating \eqref{eq:candidates} therefore
+requires locating the elements of $\sT$ numerically. A numerical root finder returns an
+approximation of such a point, whereas \Cref{def:pointwise-constant} demands an upper bound: a
+value that falls below $\lipschitz_{\sigma\mid c}$ violates \eqref{eq:constant-inequality} and is
+of no use. The remainder of this section identifies conditions under which the relevant elements
+of $\sT$ can be enclosed by bisection, and under which such an enclosure yields a sound upper
+bound on $\lipschitz_{\sigma\mid c}$ after any finite number of steps.
+
+Throughout we write
+\begin{equation}
+    \label{eq:h}
+    h(x) \coloneqq \sigma'(x)(x-c) - \big(\sigma(x)-\sigma(c)\big),
+\end{equation}
+so that $\sT = \{x\in\realNum\setminus\{c\} \,:\, h(x) = 0\}$, where $c$ must be excluded because
+$h(c)=0$ holds for every $\sigma$. By the expression for $q'$ in the proof of
+\Cref{lem:candidates},
+\begin{equation}
+    \label{eq:q-prime-h}
+    q'(x) = \frac{h(x)}{(x-c)^2},
+    \qquad x\neq c ,
+\end{equation}
+so that $q'$ and $h$ agree in sign. If $\sigma$ is twice differentiable, then
+\begin{equation}
+    \label{eq:h-prime}
+    h'(x) = \sigma''(x)\,(x-c) .
+\end{equation}
+Both factors keep their sign on an interval that lies to one side of $c$ and on which $\sigma''$
+does not change sign, so $h$ is monotone there. This is the property that makes bisection
+applicable, and it is the hypothesis of the following result.
+
+\begin{proposition}[Sound bisection]
+    \label{prop:bisection}
+    Let $\sigma$ be twice continuously differentiable on $\realNum$, let $c\in\realNum$, and let
+    $h$ be as in \eqref{eq:h}. Let $[a,b]\subset\realNum$ satisfy $b\leq c$ or $a\geq c$, and
+    assume that $\sigma''$ does not change sign on $[a,b]$ and that $h(a)h(b)\leq0$. Let
+    $[a_0,b_0] = [a,b]$ and, given $[a_n,b_n]$ with midpoint $m_n$, set
+    \[
+        [a_{n+1},b_{n+1}]
+        = \begin{cases}
+            [a_n,m_n] & \text{if } h(a_n)h(m_n)\leq0, \\
+            [m_n,b_n] & \text{otherwise.}
+          \end{cases}
+    \]
+    Then $h$ is monotone on $[a,b]$ and vanishes somewhere in every $[a_n,b_n]$, all its zeros
+    $d$ in $[a,b]$ share a common value $\lipschitz^* \coloneqq |q(d)| = |\sigma'(d)|$, and
+    \begin{equation}
+        \label{eq:bisection-bound}
+        \lipschitz^* \leq \max\big\{ |\sigma'(a_n)| ,\, |\sigma'(b_n)| \big\}
+        \qquad \text{for every } n\in\natNum ,
+    \end{equation}
+    the right-hand side converging to $\lipschitz^*$ as $n\to\infty$.
+\end{proposition}
+
+\begin{proof}
+    On $[a,b]$ the factor $x-c$ in \eqref{eq:h-prime} keeps its sign, since $[a,b]$ lies to one
+    side of $c$, and $\sigma''$ keeps its sign by assumption, so $h'$ does not change sign and $h$
+    is monotone. The same sign condition on $\sigma''$ makes $\sigma'$ monotone on $[a,b]$.
+
+    Each $[a_n,b_n]$ satisfies $h(a_n)h(b_n)\leq0$, by induction on $n$ and the case distinction
+    defining the recursion, so the intermediate value theorem places a zero of $h$ in it. Being
+    the zero set of a monotone continuous function, the set of zeros of $h$ in $[a,b]$ is an
+    interval, and $q$ is constant on it by \eqref{eq:q-prime-h}. At any such zero $d$, the
+    identity $h(d)=0$ reads $\sigma'(d)(d-c) = \sigma(d)-\sigma(c)$, which gives
+    $\sigma'(d) = q(d)$ when $d\neq c$ and holds by the extension $q(c)=\sigma'(c)$ when $d=c$.
+    Hence $\sigma'$ agrees with $q$ on the zero set and is likewise constant there, so
+    $\lipschitz^*$ is well defined.
+
+    Fix $n$ and let $d\in[a_n,b_n]$ be a zero of $h$. As $\sigma'$ is monotone on $[a_n,b_n]$, the
+    map $|\sigma'|$ attains its maximum over $[a_n,b_n]$ at an endpoint, which gives
+    \eqref{eq:bisection-bound}. Finally $b_n-a_n = 2^{-n}(b-a)\to0$, so $a_n$ and $b_n$ converge
+    to a common limit, which is a zero of $h$ by continuity, and the right-hand side of
+    \eqref{eq:bisection-bound} converges to $\lipschitz^*$.
+\end{proof}
+
+As $c$ is a zero of $h$, the hypothesis $h(a)h(b)\leq0$ carries no information when $c$ is an
+endpoint of $[a,b]$, and \Cref{prop:bisection} then holds trivially, with
+$\lipschitz^* = |\sigma'(c)|$. The construction is of interest when $c$ lies outside $[a,b]$, in
+which case every zero it encloses belongs to $\sT$.
+
+Both endpoints appear in \eqref{eq:bisection-bound} only because $\sigma'$ may change sign on
+$[a,b]$. When it does not, $|\sigma'|$ is itself monotone and a single endpoint attains the
+maximum, namely $b_n$ if $|\sigma'|$ is nondecreasing and $a_n$ if it is nonincreasing. A single
+evaluation of $\sigma'$ per iteration then suffices, which is the situation for each of the
+activations treated below.
+
+\section{Point-Wise Constants of Common Activations}
+\label{sec:activations}
+
+\Cref{prop:bisection} bounds the difference quotient at a tangency point enclosed by the
+bisection. To obtain $\lipschitz_{\sigma\mid c}$ itself, it remains to exhibit, for a given
+$\sigma$ and $c$, an interval $[a,b]$ that meets the hypotheses and whose tangency point attains
+the supremum in \eqref{eq:scalar-constant}. We now give such a choice of $[a,b]$ for the common
+twice continuously differentiable activations. None of them is convex or concave, so
+\Cref{lem:convex} does not apply, and all of them are bounded, so the term at infinity in
+\eqref{eq:candidates} vanishes and $\lipschitz_{\sigma\mid c}$ is the supremum of $|q|$ over
+$\sC$.
+
+\begin{corollary}[Sigmoid]
+    \label{cor:sigmoid}
+    Let $\sigma(x) = \frac{1}{1+e^{-x}}$ and let $c\in\realNum$. If $c=0$, then
+    $\lipschitz_{\sigma\mid c} = \tfrac14$. If $c\neq0$, set
+    \[
+        [a,b] = \begin{cases}
+            [-|c|,\,0] & \text{if } c>0, \\
+            [0,\,|c|]  & \text{if } c<0 .
+        \end{cases}
+    \]
+    Then $[a,b]$ satisfies the hypotheses of \Cref{prop:bisection}, $h$ has a unique zero $d^*$ in
+    $[a,b]$, and $\lipschitz_{\sigma\mid c} = \sigma'(d^*)$. In particular the bound
+    \eqref{eq:bisection-bound} is a sound upper bound on $\lipschitz_{\sigma\mid c}$ for every
+    $n$.
+\end{corollary}
+
+\begin{proof}
+    The identities $\sigma(-x) = 1-\sigma(x)$ and $\sigma'(-x)=\sigma'(x)$ give
+    \[
+        \frac{\sigma(-x)-\sigma(-c)}{-x-(-c)}
+        = \frac{\big(1-\sigma(x)\big)-\big(1-\sigma(c)\big)}{-(x-c)}
+        = \frac{\sigma(x)-\sigma(c)}{x-c} ,
+    \]
+    so reflection about the origin carries the difference quotient at $c$ to the one at $-c$ and
+    maps $\sT$ to its counterpart at $-c$. It therefore suffices to treat $c\geq0$, the case $c<0$
+    following by this reflection, which also exchanges the two intervals $[a,b]$.
+
+    Write $\sigma'' (x)= \sigma'(x)\big(1-2\sigma(x)\big)$, which has the sign of $-x$. By
+    \eqref{eq:h-prime}, $h'$ is therefore negative on $(-\infty,0)$, positive on $(0,c)$ and
+    negative on $(c,\infty)$. Moreover $\sigma'(x)(x-c)\to0$ as $|x|\to\infty$, while
+    $\sigma(x)\to0$ as $x\to-\infty$ and $\sigma(x)\to1$ as $x\to+\infty$, so
+    $h(x)\to\sigma(c)>0$ as $x\to-\infty$ and
+    $h(x)\to\sigma(c)-1<0$ as $x\to+\infty$. Finally $h(c)=0$ and
+    \[
+        h(0) = \sigma(c) - \tfrac12 - \tfrac{c}{4},
+        \qquad
+        h(-c) = 2\sigma(c) - 1 - 2c\,\sigma'(c) .
+    \]
+    Both expressions vanish at $c=0$ and have derivatives $\sigma'(c)-\tfrac14$ and
+    $-2c\,\sigma''(c)$ in $c$, which are respectively negative and positive for $c>0$. Hence
+    $h(0)<0<h(-c)$ for $c>0$.
+
+    Assume first $c>0$. On $(-\infty,0)$ the function $h$ decreases from $\sigma(c)>0$ to
+    $h(0)<0$, so it has a unique zero $d^*$ there, and $h(-c)>0$ places $d^*$ in $(-c,0)$.
+    On $(0,c)$ it increases from $h(0)<0$ to $h(c)=0$ and on $(c,\infty)$ it decreases from
+    $h(c)=0$, so it vanishes at no further point. Therefore $\sT = \{d^*\}$. As $\sigma$ is
+    continuously differentiable and bounded, \Cref{lem:candidates} gives
+    $\lipschitz_{\sigma\mid c} = \max\{\sigma'(c), \sigma'(d^*)\}$, and $\sigma'$ is even and
+    strictly decreasing in $|x|$, so $\sigma'(d^*)>\sigma'(c)$ because $|d^*|<c$. This
+    proves $\lipschitz_{\sigma\mid c} = \sigma'(d^*)$. The interval $[-c,0]$ lies to the left
+    of $c$, the sign of $\sigma''$ is constant on it, and $h(-c)h(0)<0$, so
+    \Cref{prop:bisection} applies and its $\lipschitz^*$ equals $\sigma'(d^*)$.
+
+    If $c=0$, then $h'(x) = \sigma''(x)\,x<0$ for every $x\neq0$, so $h$ is strictly decreasing and
+    $h(0)=0$ is its only zero. Hence $\sT=\emptyset$ and \Cref{lem:candidates} gives
+    $\lipschitz_{\sigma\mid c} = \sigma'(0) = \tfrac14$.
+\end{proof}
+
+Since $\sigma'>0$ throughout, the right endpoint of $[a_n,b_n]$ realizes
+\eqref{eq:bisection-bound} for $c>0$ and the left endpoint does so for $c<0$.
+
+\begin{remark}[Decay of the point-wise constant]
+    \label{rem:sigmoid-decay}
+    For $c\neq0$ the sigmoid satisfies $\lipschitz_{\sigma\mid c} < 1/|c|$. Indeed, for $c>0$ the
+    identity $h(d^*)=0$ reads $\sigma'(d^*) = \big(\sigma(c)-\sigma(d^*)\big)/(c-d^*)$, whose
+    numerator is at most $\sigma(c)<1$ and whose denominator exceeds $c$ because $d^*<0$; the case
+    $c<0$ follows by the reflection in the proof of \Cref{cor:sigmoid}. The point-wise constant
+    therefore vanishes as $|c|$ grows, while the least Lipschitz constant of the sigmoid is
+    $\tfrac14$ at every point. \Cref{prop:composition} multiplies this gap across the
+    constituents of a composition, which is what makes the point-wise constant worth computing.
+\end{remark}
+
+\begin{remark}[A narrower initial bracket]
+    \label{rem:sigmoid-bracket}
+    The proof of \Cref{cor:sigmoid} localizes $d^*$ only through $h(-c)>0$, and any
+    $\beta\in(0,|c|]$ with $h(-\beta)>0$ narrows the bracket to $[-\beta,0]$ without affecting the
+    conclusion. Taking $\beta = \min\{|c|,\ln(1+|c|)+2\}$ is admissible: for
+    $\beta = \ln(1+c)+2$ and $x\leq0\leq c$, the estimates $\sigma'(x)\leq e^x$ and
+    $\sigma(x)\leq e^x$ give
+    \[
+        h(x) = \sigma'(x)(x-c) - \sigma(x) + \sigma(c) \geq \sigma(c) - e^{x}\,(c+1-x) ,
+    \]
+    the first term because $x-c\leq0$, so evaluating at $x=-\beta$ with
+    $e^{-\beta} = e^{-2}/(1+c)$ yields
+    $h(-\beta) \geq \sigma(c) - e^{-2}\big(1 + \beta/(1+c)\big)$. With $s=1+c\geq1$ the map
+    $s\mapsto(\ln s+2)/s$ is decreasing on $[1,\infty)$ and hence at most $2$, so
+    $h(-\beta)\geq\tfrac12-3e^{-2}>0$.
+
+    The refinement matters in practice. Since $d^*$ behaves like $-\ln(1+c)$ for large $c$, a
+    bracket of width $|c|$ is exponentially wider than necessary, and because
+    \eqref{eq:bisection-bound} is evaluated after a fixed number of bisection steps, the width of
+    the initial bracket carries through to the tightness of the reported constant.
+\end{remark}
+
+The hyperbolic tangent requires no separate analysis, since a rescaling of the argument reduces it
+to the sigmoid. To state this we make the base point explicit in the notation, writing
+$q_{\sigma\mid c}$ for the difference quotient \eqref{eq:quotient} of $\sigma$ at $c$ and
+$h_{\sigma\mid c}$ for the associated function \eqref{eq:h}.
+
+\begin{corollary}[Hyperbolic tangent]
+    \label{cor:tanh}
+    Let $c\in\realNum$ and let $\sigma$ denote the sigmoid. If $c=0$, then
+    $\lipschitz_{\tanh\mid c} = 1$. If $c\neq0$, let $d^*$ be the zero of $h_{\sigma\mid 2c}$
+    supplied by \Cref{cor:sigmoid} at the point $2c$. Then $\tfrac12 d^*$ is the unique zero of
+    $h_{\tanh\mid c}$ in
+    \[
+        [a,b] = \begin{cases}
+            [-|c|,\,0] & \text{if } c>0, \\
+            [0,\,|c|]  & \text{if } c<0 ,
+        \end{cases}
+    \]
+    this interval satisfies the hypotheses of \Cref{prop:bisection}, and
+    $\lipschitz_{\tanh\mid c} = \tanh'(\tfrac12 d^*)$.
+\end{corollary}
+
+\begin{proof}
+    From $\tanh(x) = 2\sigma(2x)-1$ we obtain
+    \[
+        q_{\tanh\mid c}(x) = \frac{2\sigma(2x)-2\sigma(2c)}{x-c} = 4\,q_{\sigma\mid 2c}(2x),
+        \qquad
+        h_{\tanh\mid c}(x) = 2\,h_{\sigma\mid 2c}(2x) ,
+    \]
+    the second identity because $\tanh'(x) = 4\sigma'(2x)$. The map $x\mapsto2x$ is a bijection of
+    $\realNum$, so the first identity gives $\lipschitz_{\tanh\mid c} = 4\lipschitz_{\sigma\mid2c}$
+    by \eqref{eq:scalar-constant}, and the second puts the zeros of $h_{\tanh\mid c}$ in bijection
+    with those of $h_{\sigma\mid 2c}$ through the same map. \Cref{cor:sigmoid} at $2c$ therefore
+    supplies the unique zero $\tfrac12 d^*$ of $h_{\tanh\mid c}$ in $[a,b]$, which is the interval
+    of \Cref{cor:sigmoid} at $2c$ scaled by $\tfrac12$, and gives
+    $\lipschitz_{\tanh\mid c} = 4\sigma'(d^*) = \tanh'(\tfrac12 d^*)$. The hypotheses of
+    \Cref{prop:bisection} transfer along the same rescaling, as $\tanh''(x) = 8\sigma''(2x)$. For
+    $c=0$ the same computation gives $\lipschitz_{\tanh\mid0} = 4\lipschitz_{\sigma\mid0} = 1$.
+\end{proof}
+
+The narrower bracket of \Cref{rem:sigmoid-bracket} rescales in the same way, to
+$\beta = \tfrac12\min\{2|c|,\,\ln(1+2|c|)+2\}$.
+
+For the sine the same construction applies, with one additional ingredient: the tangency set of
+$\sin$ on all of $\realNum$ is infinite, so the interval $[a,b]$ must be selected according to the
+position of $c$ within a period. The four quarter-periods of $\sin$ are precisely the maximal
+intervals on which $\sigma''=-\sin$ keeps its sign, which is what \Cref{prop:bisection} requires.
+
+\begin{corollary}[Sine]
+    \label{cor:sine}
+    Let $\sigma(x)=\sin(x)$ and let $c\in\realNum$. Write $t = c - 2\pi\lfloor c/(2\pi)\rfloor$ for
+    the representative of $c$ in $[0,2\pi)$ and set $[a,b] = c - t + \sI$, where
+    \[
+        \sI = \begin{cases}
+            [-\tfrac{\pi}{2},\,0]        & \text{if } t\in[0,\tfrac{\pi}{2}), \\
+            [\pi,\,\tfrac{3\pi}{2}]      & \text{if } t\in[\tfrac{\pi}{2},\pi), \\
+            [\tfrac{\pi}{2},\,\pi]       & \text{if } t\in[\pi,\tfrac{3\pi}{2}), \\
+            [2\pi,\,\tfrac{5\pi}{2}]     & \text{if } t\in[\tfrac{3\pi}{2},2\pi) .
+        \end{cases}
+    \]
+    Then $[a,b]$ satisfies the hypotheses of \Cref{prop:bisection}, $h$ has a zero $d^*$ in
+    $[a,b]$, and $\lipschitz_{\sigma\mid c} = |\cos(d^*)|$. In particular the bound
+    \eqref{eq:bisection-bound} is a sound upper bound on $\lipschitz_{\sigma\mid c}$ for every
+    $n$, and $\lipschitz_{\sigma\mid c}\leq1$.
+\end{corollary}
+
+\begin{proof}
+    We first reduce to $c\in[0,\tfrac{\pi}{2}]$. Translation by $2\pi$ leaves $\sin$, and hence
+    $|q|$, unchanged and translates $\sI$ by $2\pi$, so we may assume $c=t$. Each of the three
+    maps
+    \[
+        \begin{array}{lll}
+            x\mapsto x+\pi, &\quad \sin(x+\pi)=-\sin(x), &\quad c\mapsto c+\pi, \\
+            x\mapsto -x,    &\quad \sin(-x)=-\sin(x),    &\quad c\mapsto -c, \\
+            x\mapsto \pi-x, &\quad \sin(\pi-x)=\sin(x),  &\quad c\mapsto \pi-c,
+        \end{array}
+    \]
+    either negates the difference quotient or leaves it unchanged, so all three leave $|q|$
+    unchanged while moving the base point as recorded in the last column. Applied to
+    $c\in[0,\tfrac{\pi}{2}]$, they carry the interval $[-\tfrac{\pi}{2},0]$ to
+    $[\tfrac{\pi}{2},\pi]$, to $[0,\tfrac{\pi}{2}] = [2\pi,\tfrac{5\pi}{2}]-2\pi$ and to
+    $[\pi,\tfrac{3\pi}{2}]$ respectively, which are the remaining three cases of $\sI$, and their
+    images of $[0,\tfrac{\pi}{2}]$ cover $\realNum$ modulo $2\pi$. It therefore suffices to prove
+    the claim for $c\in[0,\tfrac{\pi}{2}]$ and $[a,b] = [-\tfrac{\pi}{2},0]$.
+
+    \emph{The interval $[-\tfrac{\pi}{2},0]$.} It lies to the left of $c$, and
+    $\sigma''=-\sin\geq0$ on it, so the hypotheses of \Cref{prop:bisection} hold once the sign
+    condition on $h$ is verified. By \eqref{eq:h-prime}, $h'(x) = -\sin(x)(x-c)$ is negative on
+    $(-\tfrac{\pi}{2},0)$, where $\sin(x)<0$ and $x<c$, so $h$ is strictly decreasing there, and
+    \[
+        h(-\tfrac{\pi}{2}) = 1+\sin(c) > 0 ,
+        \qquad
+        h(0) = \sin(c)-c \leq 0 .
+    \]
+    Hence $h$ has a unique zero $d^*\in[-\tfrac{\pi}{2},0]$, and $h(d^*)=0$ gives
+    $q(d^*) = \cos(d^*)$.
+
+    \emph{The maximum over $[-\tfrac{\pi}{2},c]$.} On $(0,c)$ we have $\sin(x)>0$ and $x<c$, so
+    $h'>0$ there, and $h(c)=0$, whence $h\leq0$ on $[0,c]$. Combined with the previous paragraph,
+    $h\geq0$ on $[-\tfrac{\pi}{2},d^*]$ and $h\leq0$ on $[d^*,c]$, so by \eqref{eq:q-prime-h} the
+    quotient $q$ is nondecreasing on $[-\tfrac{\pi}{2},d^*]$ and nonincreasing on $[d^*,c]$. As
+    $\sin$ is increasing on $[-\tfrac{\pi}{2},c]\subseteq[-\tfrac{\pi}{2},\tfrac{\pi}{2}]$, the
+    numerator and the denominator of $q$ are both negative for $x<c$, so $q>0$ on
+    $[-\tfrac{\pi}{2},c)$, and $q(c)=\cos(c)\geq0$. Therefore
+    \begin{equation}
+        \label{eq:sine-local-max}
+        \max_{x\in[-\frac{\pi}{2},c]} |q(x)| = q(d^*) = \cos(d^*) .
+    \end{equation}
+
+    \emph{Points far from $c$.} By Jordan's inequality, $\sin(c)\geq 2c/\pi$ on
+    $[0,\tfrac{\pi}{2}]$, which rearranges to
+    \begin{equation}
+        \label{eq:sine-lower-bound}
+        q(d^*) \geq q(-\tfrac{\pi}{2}) = \frac{1+\sin(c)}{\frac{\pi}{2}+c} \geq \frac{2}{\pi} ,
+    \end{equation}
+    the first inequality by \eqref{eq:sine-local-max}. Since $|\sin|\leq1$, every $x$ with
+    $|x-c|\geq\pi$ satisfies $|q(x)| \leq 2/|x-c| \leq 2/\pi \leq q(d^*)$.
+
+    \emph{Points in $(c-\pi,-\tfrac{\pi}{2})$.} Such an $x$ lies in $(-\pi,-\tfrac{\pi}{2})$, so
+    $\sin(x)<0$ and $c-x > c+\tfrac{\pi}{2}$, giving
+    \[
+        |q(x)| = \frac{\sin(c)-\sin(x)}{c-x} \leq \frac{1+\sin(c)}{c+\frac{\pi}{2}} \leq q(d^*)
+    \]
+    by \eqref{eq:sine-lower-bound}.
+
+    \emph{Points in $(c,c+\pi)$.} Write $x = c+2u$ with $u\in(0,\tfrac{\pi}{2})$ and let
+    $x' = c-2u$ denote its reflection in $c$. The identity
+    $\sin(y)-\sin(c) = 2\cos\!\big(\tfrac{y+c}{2}\big)\sin\!\big(\tfrac{y-c}{2}\big)$ gives
+    \[
+        q(x) = \frac{\sin(u)}{u}\cos(c+u) ,
+        \qquad
+        q(x') = \frac{\sin(u)}{u}\cos(c-u) ,
+    \]
+    so $|q(x)|\leq|q(x')|$ follows from $|\cos(c+u)|\leq|\cos(c-u)|$. The map $|\cos|$ is
+    nonincreasing in the distance to the nearest integer multiple of $\pi$. Here $c+u\in(0,\pi)$
+    and $c-u\in(-\tfrac{\pi}{2},\tfrac{\pi}{2})$, so those distances are
+    $\min\{c+u,\,\pi-c-u\}$ and $|c-u|$. Now $c+u\geq|c-u|$ because $c,u\geq0$, and
+    $\pi-c-u\geq|c-u|$ because $u\leq\tfrac{\pi}{2}$ if $u\geq c$ and $c\leq\tfrac{\pi}{2}$
+    otherwise. Hence $|q(x)|\leq|q(x')|$ with $x'\in(c-\pi,c)$, a point covered by
+    \eqref{eq:sine-local-max} or by the previous paragraph.
+
+    The four paragraphs above cover every $x\in\realNum$, so
+    $\lipschitz_{\sigma\mid c} = \sup_{x\neq c}|q(x)| = q(d^*) = |\cos(d^*)|$ by
+    \eqref{eq:scalar-constant}. The bound $\lipschitz_{\sigma\mid c}\leq1$ is immediate.
+\end{proof}
+
+The interval $[a,b]$ ends at $c$ precisely when $t\in\{0,\pi\}$, that is when $c$ is an integer
+multiple of $\pi$. This is the degenerate case noted after \Cref{prop:bisection}: there $d^*=c$,
+so the enclosed zero is the trivial one rather than an element of $\sT$, and the bisection returns
+$\lipschitz_{\sigma\mid c} = |\cos(c)| = 1$, which is the correct value. For every other $c$ the
+point $c$ lies outside $[a,b]$ and $d^*\in\sT$.
+
+On each of the four intervals $\sI$ the derivative $\cos$ keeps its sign, so one endpoint of
+$[a_n,b_n]$ realizes \eqref{eq:bisection-bound}: the right endpoint on $[-\tfrac{\pi}{2},0]$ and
+$[\tfrac{\pi}{2},\pi]$, where $|\cos|$ increases, and the left endpoint on
+$[\pi,\tfrac{3\pi}{2}]$ and $[2\pi,\tfrac{5\pi}{2}]$, where it decreases.
+
+\begin{corollary}[Cosine]
+    \label{cor:cosine}
+    Let $c\in\realNum$. Then $\lipschitz_{\cos\mid c} = \lipschitz_{\sin\mid c+\frac{\pi}{2}}$, and
+    the interval supplied by \Cref{cor:sine} at $c+\tfrac{\pi}{2}$, translated by
+    $-\tfrac{\pi}{2}$, satisfies the hypotheses of \Cref{prop:bisection} for $\cos$ at $c$.
+\end{corollary}
+
+\begin{proof}
+    From $\cos(x) = \sin(x+\tfrac{\pi}{2})$ we obtain
+    $q_{\cos\mid c}(x) = q_{\sin\mid c+\frac{\pi}{2}}(x+\tfrac{\pi}{2})$ and
+    $h_{\cos\mid c}(x) = h_{\sin\mid c+\frac{\pi}{2}}(x+\tfrac{\pi}{2})$, so translation by
+    $\tfrac{\pi}{2}$ carries the analysis of \Cref{cor:sine} at $c+\tfrac{\pi}{2}$ to $\cos$ at
+    $c$.
+\end{proof}
+
+
+%==============================================================================
+\clearpage
+\bibliographystyle{plain}%{apalike} %{siam}
+\begin{small}
+\bibliography{references}
+\end{small}
+
+\end{document}
