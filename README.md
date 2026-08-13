@@ -44,8 +44,8 @@ factory = BoundModelFactory()
 bound_net = factory.build(net)
 
 c = torch.randn(1, 3)
-local_lip = bound_net.local_lipschitz(c)    # point-wise constant at c
-global_lip = bound_net.global_lipschitz()   # ordinary Lipschitz constant, for reference
+pointwise_lip = bound_net.pointwise_lipschitz(c)  # point-wise constant at c
+lip = bound_net.lipschitz()                       # ordinary Lipschitz constant, for reference
 ```
 
 `BoundModelFactory` walks an `nn.Module` and recursively wraps each submodule in a matching

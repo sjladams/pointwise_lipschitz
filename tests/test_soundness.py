@@ -10,21 +10,21 @@ from pointwise_lipschitz.general import BoundModule
 
 
 @torch.no_grad()
-def assert_local_lipschitz_sound(
+def assert_pointwise_lipschitz_sound(
     bound_net: BoundModule, net: torch.nn.Module, c: torch.Tensor, x: torch.Tensor, atol: float = 1e-5,
 ) -> None:
     """
-    Asserts the two defining properties of a point-wise local Lipschitz bound: that it does not
-    exceed the global one, and that ||f(x) - f(c)||^2 <= local_lipschitz(c)^2 * ||x - c||^2 for
+    Asserts the two defining properties of a point-wise Lipschitz bound: that it does not exceed
+    the ordinary one, and that ||f(x) - f(c)||^2 <= pointwise_lipschitz(c)^2 * ||x - c||^2 for
     every candidate x. Comparing squared norms avoids a division by zero at x == c.
 
     c and x may differ in batch size, e.g. one center against many candidates, since they only
     need to broadcast against each other.
     """
-    local_lip = bound_net.local_lipschitz(c)
-    global_lip = bound_net.global_lipschitz()
-    assert (local_lip <= global_lip + atol).all(), (
-        f"local Lipschitz constant {local_lip.max().item()} exceeds the global one {global_lip.item()}"
+    pointwise_lip = bound_net.pointwise_lipschitz(c)
+    lip = bound_net.lipschitz()
+    assert (pointwise_lip <= lip + atol).all(), (
+        f"point-wise Lipschitz constant {pointwise_lip.max().item()} exceeds the ordinary one {lip.item()}"
     )
 
     f_c = net(c)
@@ -33,7 +33,7 @@ def assert_local_lipschitz_sound(
     z = (x - c).flatten(1).square().sum(-1)
     y = (f_x - f_c).flatten(1).square().sum(-1)
 
-    violation = y - local_lip.square() * z
+    violation = y - pointwise_lip.square() * z
     assert (violation <= atol).all(), f"soundness violated by up to {violation.max().item()}"
 
 
@@ -73,7 +73,7 @@ def test_sin_cos_phase_boundaries(factory, net, c, xlim):
     bound_net = factory.build(net)
     c = torch.as_tensor(c).view(1, 1)
     x = linspace_candidates(c, xlim[0], xlim[1])
-    assert_local_lipschitz_sound(bound_net, net, c, x)
+    assert_pointwise_lipschitz_sound(bound_net, net, c, x)
 
 
 @pytest.mark.parametrize("net,c", [
@@ -90,7 +90,7 @@ def test_pointwise_activations(factory, net, c):
     bound_net = factory.build(net)
     c = torch.as_tensor(c).view(1, 1)
     x = linspace_candidates(c, c.item() - 5.0, c.item() + 5.0)
-    assert_local_lipschitz_sound(bound_net, net, c, x)
+    assert_pointwise_lipschitz_sound(bound_net, net, c, x)
 
 
 @pytest.mark.parametrize("min,max,c", [
@@ -106,7 +106,7 @@ def test_clamp(factory, min, max, c):
     bound_net = factory.build(net)
     c = torch.as_tensor(c).view(1, 1)
     x = linspace_candidates(c, -3.0, 3.0)
-    assert_local_lipschitz_sound(bound_net, net, c, x)
+    assert_pointwise_lipschitz_sound(bound_net, net, c, x)
 
 
 def test_linear(factory):
@@ -114,7 +114,7 @@ def test_linear(factory):
     bound_net = factory.build(net)
     c = torch.randn(1, 4)
     x = box_candidates(c)
-    assert_local_lipschitz_sound(bound_net, net, c, x)
+    assert_pointwise_lipschitz_sound(bound_net, net, c, x)
 
 
 def test_sequential(factory):
@@ -122,7 +122,7 @@ def test_sequential(factory):
     bound_net = factory.build(net)
     c = torch.randn(1, 4)
     x = box_candidates(c)
-    assert_local_lipschitz_sound(bound_net, net, c, x)
+    assert_pointwise_lipschitz_sound(bound_net, net, c, x)
 
 
 def test_parallel_without_split(factory):
@@ -130,7 +130,7 @@ def test_parallel_without_split(factory):
     bound_net = factory.build(net)
     c = torch.randn(1, 3)
     x = box_candidates(c)
-    assert_local_lipschitz_sound(bound_net, net, c, x)
+    assert_pointwise_lipschitz_sound(bound_net, net, c, x)
 
 
 def test_parallel_with_split(factory):
@@ -138,7 +138,7 @@ def test_parallel_with_split(factory):
     bound_net = factory.build(net)
     c = torch.randn(1, 4)
     x = box_candidates(c)
-    assert_local_lipschitz_sound(bound_net, net, c, x)
+    assert_pointwise_lipschitz_sound(bound_net, net, c, x)
 
 
 @pytest.mark.parametrize("cls", [Add, Sub])
@@ -147,7 +147,7 @@ def test_bivariate_merge(factory, cls):
     bound_net = factory.build(net)
     c = torch.randn(1, 3)
     x = box_candidates(c)
-    assert_local_lipschitz_sound(bound_net, net, c, x)
+    assert_pointwise_lipschitz_sound(bound_net, net, c, x)
 
 
 @pytest.mark.parametrize("cls", [VectorAdd, VectorSub])
@@ -156,7 +156,7 @@ def test_vector_merge(factory, cls):
     bound_net = factory.build(net)
     c = torch.randn(1, 4)
     x = box_candidates(c)
-    assert_local_lipschitz_sound(bound_net, net, c, x)
+    assert_pointwise_lipschitz_sound(bound_net, net, c, x)
 
 
 def test_batched_centers(factory):
@@ -164,4 +164,4 @@ def test_batched_centers(factory):
     bound_net = factory.build(net)
     c = torch.randn(8, 3)
     x = c + (torch.rand_like(c) * 2 - 1) * 0.5
-    assert_local_lipschitz_sound(bound_net, net, c, x)
+    assert_pointwise_lipschitz_sound(bound_net, net, c, x)

@@ -7,7 +7,7 @@ from .general import BoundModule, elementwise_max
 
 
 class BoundReLU(BoundModule):
-    def global_lipschitz(self):
+    def lipschitz(self):
         return torch.tensor(1.0)
 
 
@@ -17,7 +17,7 @@ class BoundSigmoid(BoundModule):
 
         self.tangent_strategy = kwargs.get('sigmoid_tangent_strategy', SigmoidTangentBisectionStrategy())
 
-    def global_lipschitz(self):
+    def lipschitz(self):
         return torch.tensor(0.25)
 
     def derivative(self, x):
@@ -34,7 +34,7 @@ class BoundSigmoid(BoundModule):
         """
         return torch.minimum(c_abs, torch.log1p(c_abs) + 2.0)
 
-    def _local_lipschitz(self, c):
+    def _pointwise_lipschitz(self, c):
         L_elements = torch.zeros_like(c)
 
         is_negative = c < 0
@@ -63,7 +63,7 @@ class BoundTanh(BoundSigmoid):
     def derivative(self, x):
         return 1 - torch.tanh(x) ** 2
 
-    def global_lipschitz(self):
+    def lipschitz(self):
         return torch.tensor(1.0)
 
     def tangent_bracket(self, c_abs: torch.Tensor) -> torch.Tensor:
@@ -150,13 +150,13 @@ class BoundSin(BoundModule):
 
         self.tangent_strategy = kwargs.get('sin_tangent_strategy', SinTangentBisectionStrategy())
 
-    def global_lipschitz(self):
+    def lipschitz(self):
         return torch.tensor(1.0)
 
     def derivative(self, x):
         return torch.cos(x)
 
-    def _local_lipschitz(self, c):
+    def _pointwise_lipschitz(self, c):
         L_elements = torch.zeros_like(c)
 
         phase1, phase2, phase3, phase4 = sine_regimes(c, self.period, self.zero_increasing)

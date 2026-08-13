@@ -17,11 +17,11 @@ class BoundMerge(BoundModule):
             factory.build(module.network1), factory.build(module.network2),
         ])
 
-    def global_lipschitz(self):
-        return sum(bound_module.global_lipschitz() for bound_module in self.bound_networks)
+    def lipschitz(self):
+        return sum(bound_module.lipschitz() for bound_module in self.bound_networks)
 
-    def _local_lipschitz(self, c):
-        return sum(bound_module.local_lipschitz(c) for bound_module in self.bound_networks)
+    def _pointwise_lipschitz(self, c):
+        return sum(bound_module.pointwise_lipschitz(c) for bound_module in self.bound_networks)
 
 
 class BoundAdd(BoundMerge):
@@ -38,7 +38,7 @@ class BoundVectorMerge(BoundModule):
     the linear map with matrix (I, +/-I), of spectral norm sqrt(2).
     """
 
-    def global_lipschitz(self):
+    def lipschitz(self):
         return torch.tensor(2.0).sqrt()
 
 

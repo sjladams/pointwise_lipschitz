@@ -30,26 +30,26 @@ class BoundModule(nn.Module, abc.ABC):
         return self.module(*args, **kwargs)
 
     @abc.abstractmethod
-    def global_lipschitz(self) -> torch.Tensor:
+    def lipschitz(self) -> torch.Tensor:
         """
         Returns the Lipschitz constant of this module.
         """
         raise NotImplementedError()
 
-    def local_lipschitz(self, c: torch.Tensor) -> torch.Tensor:
+    def pointwise_lipschitz(self, c: torch.Tensor) -> torch.Tensor:
         """
-        Returns the point-wise Lipschitz constant of this module at c, clamped to the global
-        Lipschitz constant. The global constant is itself always a valid, if generally looser,
-        local bound, so clamping to it can only tighten the result, never invalidate it.
+        Returns the point-wise Lipschitz constant of this module at c, clamped to the ordinary
+        Lipschitz constant. The ordinary constant is itself always a valid, if generally looser,
+        point-wise bound, so clamping to it can only tighten the result, never invalidate it.
 
-        Subclasses implement _local_lipschitz() rather than overriding this method, so they get
-        the clamp for free instead of every implementation repeating it.
+        Subclasses implement _pointwise_lipschitz() rather than overriding this method, so they
+        get the clamp for free instead of every implementation repeating it.
         """
-        return torch.minimum(self._local_lipschitz(c), self.global_lipschitz())
+        return torch.minimum(self._pointwise_lipschitz(c), self.lipschitz())
 
-    def _local_lipschitz(self, c: torch.Tensor) -> torch.Tensor:
+    def _pointwise_lipschitz(self, c: torch.Tensor) -> torch.Tensor:
         """
         Computes the point-wise Lipschitz constant of this module at c, without clamping to the
-        global one. Override this to implement a module's local bound.
+        ordinary one. Override this to implement a module's point-wise bound.
         """
-        return torch.ones(c.size(0), device=c.device, dtype=c.dtype) * self.global_lipschitz()
+        return torch.ones(c.size(0), device=c.device, dtype=c.dtype) * self.lipschitz()

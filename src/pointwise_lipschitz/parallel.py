@@ -31,14 +31,14 @@ class BoundParallel(BoundModule):
 
         return merged
 
-    def global_lipschitz(self):
-        return self._merge([bound_module.global_lipschitz() for bound_module in self.subnetworks])
+    def lipschitz(self):
+        return self._merge([bound_module.lipschitz() for bound_module in self.subnetworks])
 
-    def _local_lipschitz(self, c):
+    def _pointwise_lipschitz(self, c):
         if self.split_size is None:
-            return self._merge([bound_module.local_lipschitz(c) for bound_module in self.subnetworks])
+            return self._merge([bound_module.pointwise_lipschitz(c) for bound_module in self.subnetworks])
 
         return self._merge([
-            bound_module.local_lipschitz(c_split)
+            bound_module.pointwise_lipschitz(c_split)
             for bound_module, c_split in zip(self.subnetworks, c.split(self.split_size, dim=-1))
         ])

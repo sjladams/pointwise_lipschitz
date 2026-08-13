@@ -16,18 +16,18 @@ def plot_bound(factory, net, c, x_min, x_max):
     f_c = net(c)
     f_x = net(x)
 
-    local_lip = bound_net.local_lipschitz(c)
-    global_lip = bound_net.global_lipschitz()
+    pointwise_lip = bound_net.pointwise_lipschitz(c)
+    lip = bound_net.lipschitz()
 
     z = (x - c).square().view(-1)
     y = (f_x - f_c).square().view(-1)
-    y_local_lip = local_lip.square() * z
-    y_global_lip = global_lip.square() * z
+    y_pointwise_lip = pointwise_lip.square() * z
+    y_lip = lip.square() * z
 
     _, ax = plt.subplots()
     ax.plot(z, y, label=r"$|f(x) - f(c)|^2$")
-    ax.plot(z, y_local_lip, label="Local")
-    ax.plot(z, y_global_lip, label="Global")
+    ax.plot(z, y_pointwise_lip, label="Point-wise")
+    ax.plot(z, y_lip, label="Ordinary")
 
     ax.set_title(f"{type(net).__name__}, c = {c.item():.3f}")
     ax.set_xlabel(r"$|x - c|^2$")

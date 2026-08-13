@@ -28,10 +28,10 @@ def regimes(c, min: Optional[Union[Tensor, float]], max: Optional[Union[Tensor, 
 
 
 class BoundClamp(BoundModule):
-    def global_lipschitz(self):
+    def lipschitz(self):
         return torch.tensor(1.)
 
-    def _local_lipschitz(self, c):
+    def _pointwise_lipschitz(self, c):
         """
         On the slope, and on a flat regime whose opposite side is unbounded, the difference
         quotient has supremum 1. On a flat regime facing a second, opposite saturation, the
